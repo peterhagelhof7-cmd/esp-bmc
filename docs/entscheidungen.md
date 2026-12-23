@@ -2902,3 +2902,34 @@ erneutem Hochladen derselben `WG-SPS-CLOUD.conf` (enthaelt bereits
 tatsaechlich dauerhaft repariert, ist über SNMP/Web-UI nicht pruefbar (das
 Board sieht ja nur die eigene Handshake-Sicht) - muss vom Server aus per
 `wg show`/Ping bestaetigt werden.
+
+## 2026-12-23: wolfSSH 1.6.0 / wolfSSL 5.9.6 als Submodule (0.9.0-rc24)
+
+Anlass: wolfSSH 1.4.20 und wolfSSL 5.8.2 haben bekannte Luecken. Fuer uns
+relevant sind vor allem CVE-2025-14942 (Hersteller empfiehlt das Update auch fuer
+Server) und CVE-2026-84897 (Rechenlast durch nicht angemeldete Clients). Die
+meisten kritischen Meldungen betreffen SSH-Clients, das ESP-BMC ist nur Server.
+
+- In der ESP Component Registry gibt es nichts Neueres. Deshalb liegen beide als
+  Git-Submodule unter `firmware/third_party/`, fest auf den Release-Commits. Nach
+  dem Klonen: `git submodule update --init --depth 1` (macht `Setup.ps1` selbst).
+- Eigene schlanke Komponenten `components/wolfssl` und `components/wolfssh`.
+  Gebaut wird nur wolfCrypt, kein TLS (HTTPS laeuft ueber mbedTLS). Das spart
+  rund 64 KB Flash.
+- Die frueheren CMake-Patches am Fremdcode entfallen: Ed25519-Schalter und
+  `NO_TERMIOS` stehen in der eigenen `user_settings.h`, der
+  `thread_local`-Namenskonflikt ist in `components/wolfssl/esp_mem.c` geloest.
+- wolfSSL nimmt auf Xtensa jetzt immer die kleine (laut Hersteller zeitkonstante)
+  Curve25519/Ed25519-Variante. Sie ist langsamer, die Anmeldung kann dadurch
+  laenger dauern. **Auf dem Board noch zu messen.**
+- `platform = espressif32@7.0.1` festgelegt (ESP-IDF 6.0.1), damit ein Neubau
+  nicht unbemerkt auf eine neue Plattform springt.
+- Nach Aenderungen an Komponentendateien `.pio/build/<env>/CMakeCache.txt`
+  loeschen, sonst bemerkt PlatformIO neue Quelldateien nicht.
+
+Geprueft: beide Boardvarianten gebaut. `ssh_manager.c` unveraendert mit alten und
+neuen Bibliotheken unter Linux gegen OpenSSH 10.2 getestet (Passwort, ECDSA- und
+Ed25519-Schluessel, Ablehnungen, Rollen, Zeilenenden, Uebernahme, Muelldaten,
+vorhandener Host-Key): 12 von 12, mit ASan/UBSan ohne Befund. Stack und Heap je
+Sitzung dort praktisch gleich. **Nicht geflasht, auf Hardware ungetestet.**
+Neu: AES-CBC wird nicht mehr angeboten, sehr alte SSH-Clients koennen scheitern.

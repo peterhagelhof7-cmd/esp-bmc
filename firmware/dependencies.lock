@@ -33,26 +33,10 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 1.22.2
-  wolfssl/wolfssh:
-    component_hash: 24d623360c07374a90b1ade8d1218b24bb7b661fd51ace9135dccf510a338927
-    dependencies: []
-    source:
-      registry_url: https://components.espressif.com/
-      type: service
-    version: 1.4.20
-  wolfssl/wolfssl:
-    component_hash: 4d619e882c19d967bbaa53302e3bd2bdb8c611b5efb13302171aace809fccfdf
-    dependencies: []
-    source:
-      registry_url: https://components.espressif.com/
-      type: service
-    version: 5.8.2~1
 direct_dependencies:
 - espressif/cjson
 - espressif/led_strip
 - joltwallet/littlefs
-- wolfssl/wolfssh
-- wolfssl/wolfssl
-manifest_hash: ed68fed2e2754dd99b4b5f9fd5af90417f55d899617691df4af9718d940aa683
+manifest_hash: 6e071ded751c6b023aabe231b8df20b9dc30ee3c4d593c14aa1e408ef13d03d2
 target: esp32s3
 version: 2.0.0

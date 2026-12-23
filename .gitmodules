@@ -1,0 +1,8 @@
+[submodule "firmware/third_party/wolfssl"]
+	path = firmware/third_party/wolfssl
+	url = https://github.com/wolfSSL/wolfssl.git
+	shallow = true
+[submodule "firmware/third_party/wolfssh"]
+	path = firmware/third_party/wolfssh
+	url = https://github.com/wolfSSL/wolfssh.git
+	shallow = true

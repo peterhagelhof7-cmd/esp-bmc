@@ -1,14 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
-# wolfssl/wolfssl setzt WOLFSSL_USER_SETTINGS zwar in seiner eigenen
-# CMakeLists.txt, das propagiert aber nicht in die separate
-# wolfssl/wolfssh-Komponente (eigenes Component-Target, eigene
-# Compile-Flags) - deshalb hier projektweit vor project() gesetzt, damit
-# JEDE Komponente (auch wolfssh) denselben Header-Zweig
+# WOLFSSL_USER_SETTINGS hier projektweit vor project() gesetzt, damit JEDE
+# Komponente (wolfssl, wolfssh, ssh_manager) denselben Header-Zweig
 # (wolfssl/wolfcrypt/settings.h statt des autoconf-generierten
-# wolfssl/options.h) sieht. Das mitgelieferte
-# managed_components/wolfssl__wolfssl/include/user_settings.h deaktiviert
+# wolfssl/options.h) sieht. Unser
+# components/wolfssl/include/user_settings.h deaktiviert
 # RSA bereits standardmaessig (WOLFSSH_NO_RSA/NO_RSA) - passt zu unserem
 # Plan, den SSH-Host-Key nur mit ECC zu erzeugen, siehe
 # docs/entscheidungen.md "SSH-Server (P7)".
@@ -33,44 +30,20 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 # werden dort nicht abgeleitet - ohne KEY_IMPORT+KEY_EXPORT deaktiviert wolfSSH
 # ed25519 komplett (internal.h -> WOLFSSH_NO_ED25519), weshalb der Server
 # bislang nur ECDSA anbot. Sie werden direkt in user_settings.h neben
-# HAVE_ED25519 ergaenzt (idempotenter Patch nach project() unten) statt per
+# HAVE_ED25519 ergaenzt (components/wolfssl/include/user_settings.h) statt per
 # -D-Flag: so sehen wolfSSL UND wolfSSH sie garantiert im selben
 # Config-Kontext ueber die ohnehin eingebundene user_settings.h. Siehe
 # docs/entscheidungen.md.
+#
+# -Wno-error=cpp: wolfSSL ab 5.9 nimmt auf Xtensa immer die kleine (laut
+# Hersteller zeitkonstante) Curve25519/Ed25519-Variante und meldet das per
+# #warning. Gewollt, darf aber mit -Werror den Bau nicht abbrechen.
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DWOLFSSL_USER_SETTINGS -DNO_RSA -DNO_ESP32_CRYPT \
--DNO_WOLFSSL_ESP32_CRYPT_HASH -DNO_WOLFSSL_ESP32_CRYPT_AES -DNO_WOLFSSL_ESP32_CRYPT_RSA_PRI")
+-DNO_WOLFSSL_ESP32_CRYPT_HASH -DNO_WOLFSSL_ESP32_CRYPT_AES -DNO_WOLFSSL_ESP32_CRYPT_RSA_PRI -Wno-error=cpp")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DWOLFSSL_USER_SETTINGS -DNO_RSA -DNO_ESP32_CRYPT \
 -DNO_WOLFSSL_ESP32_CRYPT_HASH -DNO_WOLFSSL_ESP32_CRYPT_AES -DNO_WOLFSSL_ESP32_CRYPT_RSA_PRI")
 
 project(esp-bmc)
-
-# wolfssl/wolfssl liefert wolfcrypt/src/port/Espressif/esp_sdk_mem_lib.c
-# mit einem Enum-Member namens "thread_local" aus - unter unserem
-# Toolchain (GCC 15.2.0, C23-Modus) ist das ein echtes reserviertes
-# Schluesselwort, kein Makro (ein "#undef thread_local" wirkt deshalb
-# NICHT, das wurde ausprobiert). Reine Diagnose-/Speicher-
-# Introspektionsdatei, fuer SSH-Funktionalitaet irrelevant - siehe
-# docs/entscheidungen.md "SSH-Server (P7)".
-#
-# Der ESP-IDF Component-Manager stellt managed_components bei jeder
-# Neukonfiguration aus seinem Cache wieder her und wuerfe einen
-# einmaligen Hand-Patch damit wieder um - deshalb hier als idempotenter
-# CMake-Schritt bei JEDER Konfiguration erneut angewendet (laeuft nach
-# project(), also nachdem die Komponente sicher heruntergeladen ist,
-# aber vor dem eigentlichen Ninja-Compile-Schritt).
-set(WOLFSSL_MEM_LIB_FILE
-    "${CMAKE_CURRENT_LIST_DIR}/managed_components/wolfssl__wolfssl/wolfcrypt/src/port/Espressif/esp_sdk_mem_lib.c")
-if(EXISTS "${WOLFSSL_MEM_LIB_FILE}")
-    file(READ "${WOLFSSL_MEM_LIB_FILE}" WOLFSSL_MEM_LIB_CONTENT)
-    string(FIND "${WOLFSSL_MEM_LIB_CONTENT}" "wc_thread_local" ALREADY_PATCHED)
-    if(ALREADY_PATCHED EQUAL -1)
-        string(REPLACE "    thread_local," "    wc_thread_local," WOLFSSL_MEM_LIB_CONTENT "${WOLFSSL_MEM_LIB_CONTENT}")
-        string(REPLACE "sdk_log_meminfo(thread_local," "sdk_log_meminfo(wc_thread_local,"
-               WOLFSSL_MEM_LIB_CONTENT "${WOLFSSL_MEM_LIB_CONTENT}")
-        file(WRITE "${WOLFSSL_MEM_LIB_FILE}" "${WOLFSSL_MEM_LIB_CONTENT}")
-        message(STATUS "esp-bmc: wolfssl esp_sdk_mem_lib.c thread_local-Patch angewendet")
-    endif()
-endif()
 
 # espressif/led_strip 2.5.5 nutzt in src/led_strip_spi_dev.c
 # MALLOC_CAP_DEFAULT/MALLOC_CAP_INTERNAL/MALLOC_CAP_DMA/heap_caps_calloc,
@@ -80,7 +53,7 @@ endif()
 # ohnehin nur RMT fuer WS2812, GPIO48 - siehe watchdog_manager). Echter
 # Bibliotheksfehler, kein Konfigurationsproblem unsererseits - siehe
 # docs/entscheidungen.md "Watchdog-LED (RGB, GPIO48)". Gleiches
-# Patch-Muster wie beim wolfssl-thread_local-Fix oben: idempotenter
+# Patch-Muster wie bei den uebrigen Patches: idempotenter
 # CMake-Schritt statt Hand-Patch, da der Component-Manager
 # managed_components bei jeder Neukonfiguration aus dem Cache
 # wiederherstellt.
@@ -94,32 +67,6 @@ if(EXISTS "${LED_STRIP_SPI_DEV_FILE}")
                LED_STRIP_SPI_DEV_CONTENT "${LED_STRIP_SPI_DEV_CONTENT}")
         file(WRITE "${LED_STRIP_SPI_DEV_FILE}" "${LED_STRIP_SPI_DEV_CONTENT}")
         message(STATUS "esp-bmc: led_strip led_strip_spi_dev.c esp_heap_caps.h-Patch angewendet")
-    endif()
-endif()
-
-# Ed25519-Pubkey-Auth in wolfSSH aktivieren. wolfSSL setzt bei HAVE_ED25519
-# alle noetigen Sub-Features (SIGN/VERIFY/KEY_IMPORT/KEY_EXPORT) automatisch
-# (settings.h), ABER wolfSSHs Gate (internal.h) verlangt zusaetzlich
-# WOLFSSL_ED25519_STREAMING_VERIFY - ein separates Opt-in, das per Default aus
-# ist; ohne es setzt wolfSSH intern WOLFSSH_NO_ED25519 und bietet nur ECDSA in
-# server-sig-algs an (ed25519-Client-Keys werden abgelehnt). Genau dieses eine
-# Flag hier neben dem vorhandenen "#define HAVE_ED25519" in user_settings.h
-# ergaenzen, damit wolfSSL UND wolfSSH es konsistent im selben Config-Kontext
-# sehen (settings.h leitet daraus auch WOLFSSL_ED25519_PERSISTENT_SHA ab). Das
-# Flag wird nirgends sonst definiert -> keine Redefinition. Idempotentes
-# Muster wie die Patches oben. Siehe docs/entscheidungen.md.
-set(WOLFSSL_USER_SETTINGS_FILE
-    "${CMAKE_CURRENT_LIST_DIR}/managed_components/wolfssl__wolfssl/include/user_settings.h")
-if(EXISTS "${WOLFSSL_USER_SETTINGS_FILE}")
-    file(READ "${WOLFSSL_USER_SETTINGS_FILE}" WOLFSSL_US_CONTENT)
-    string(FIND "${WOLFSSL_US_CONTENT}" "WOLFSSL_ED25519_STREAMING_VERIFY" ALREADY_PATCHED)
-    if(ALREADY_PATCHED EQUAL -1)
-        string(REPLACE
-            "    /* ED25519 requires SHA512 */\n    #define HAVE_ED25519\n"
-            "    /* ED25519 requires SHA512 */\n    #define HAVE_ED25519\n    /* esp-bmc: von wolfSSH fuer ed25519-Pubkey-Auth verlangt (internal.h-Gate) */\n    #define WOLFSSL_ED25519_STREAMING_VERIFY\n"
-            WOLFSSL_US_CONTENT "${WOLFSSL_US_CONTENT}")
-        file(WRITE "${WOLFSSL_USER_SETTINGS_FILE}" "${WOLFSSL_US_CONTENT}")
-        message(STATUS "esp-bmc: wolfssl user_settings.h WOLFSSL_ED25519_STREAMING_VERIFY-Patch angewendet")
     endif()
 endif()
 

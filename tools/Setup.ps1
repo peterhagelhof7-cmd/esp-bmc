@@ -138,6 +138,9 @@ function Invoke-FlashFirmware {
     Write-Host "`n=== Firmware bauen und flashen ($Environment) ==="
     Push-Location $FirmwareDir
     try {
+        # wolfSSL/wolfSSH liegen als Submodule vor (firmware/third_party)
+        & git submodule update --init --depth 1
+        if ($LASTEXITCODE -ne 0) { throw "git submodule update fehlgeschlagen (Exit $LASTEXITCODE)" }
         & pio run -e $Environment -t upload
         if ($LASTEXITCODE -ne 0) { throw "pio run fehlgeschlagen (Exit $LASTEXITCODE)" }
     } finally {

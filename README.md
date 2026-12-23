@@ -74,6 +74,7 @@ tools\Setup.ps1
 Manuelle Alternative ohne Skript:
 
 ```
+git submodule update --init --depth 1
 cd firmware
 pio run -e esp32-s3-devkitc-1-n16r8 -t upload
 ```
