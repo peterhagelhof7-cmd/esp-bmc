@@ -5,3 +5,14 @@ wokwiki.txt
 # Echte WireGuard-Konfigurationen enthalten private Schluessel - niemals committen.
 *.conf
 WG-SPS-CLOUD.conf
+
+# Adapterplatine bleibt lokal (nicht online)
+kicad/
+docs/adapterplatine-entwurf.md
+/test/
+/Testprotokoll-Durchgang-unbestueckt.pdf
+/platinen Layout.jpg
+
+# Haendlerbilder, nur lokal
+/Devkit c1.jpg
+/DHT-11.png
